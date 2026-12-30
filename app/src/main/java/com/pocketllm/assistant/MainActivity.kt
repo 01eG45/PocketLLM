@@ -1,7 +1,9 @@
 package com.pocketllm.assistant
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -24,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import java.io.File
 import java.io.FileOutputStream
 
@@ -33,6 +36,27 @@ class MainActivity : ComponentActivity() {
         setContent {
             PocketLLMApp()
         }
+    }
+}
+
+fun safeStartAssistantService(context: Context, action: String? = null) {
+    val hasMic = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.RECORD_AUDIO
+    ) == PackageManager.PERMISSION_GRANTED
+
+    if (!hasMic) {
+        LLMManager.addLog("Нужно разрешение на микрофон для запуска ассистента")
+        return
+    }
+
+    try {
+        val intent = Intent(context, AssistantService::class.java).apply {
+            if (action != null) this.action = action
+        }
+        ContextCompat.startForegroundService(context, intent)
+    } catch (e: Exception) {
+        LLMManager.addLog("Ошибка запуска сервиса: ${e.message}")
     }
 }
 
@@ -46,19 +70,28 @@ fun PocketLLMApp() {
 
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {}
+    ) { results ->
+        if (results[Manifest.permission.RECORD_AUDIO] == true) {
+            safeStartAssistantService(context)
+        }
+    }
 
     val filePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         uri?.let {
-            val destFile = File(context.filesDir, "active_model.gguf")
-            context.contentResolver.openInputStream(it)?.use { input ->
-                FileOutputStream(destFile).use { output ->
-                    input.copyTo(output)
+            try {
+                LLMManager.addLog("Копирование модели, подождите...")
+                val destFile = File(context.filesDir, "active_model.gguf")
+                context.contentResolver.openInputStream(it)?.use { input ->
+                    FileOutputStream(destFile).use { output ->
+                        input.copyTo(output)
+                    }
                 }
+                LLMManager.loadModel(context, destFile.absolutePath)
+            } catch (e: Exception) {
+                LLMManager.addLog("Ошибка загрузки файла: ${e.message}")
             }
-            LLMManager.loadModel(context, destFile.absolutePath)
         }
     }
 
@@ -67,8 +100,16 @@ fun PocketLLMApp() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        permLauncher.launch(perms.toTypedArray())
-        context.startForegroundService(Intent(context, AssistantService::class.java))
+        val hasMic = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasMic) {
+            safeStartAssistantService(context)
+        } else {
+            permLauncher.launch(perms.toTypedArray())
+        }
     }
 
     val darkBg = Color(0xFF121212)
@@ -95,7 +136,6 @@ fun PocketLLMApp() {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Карточка модели
         Card(
             colors = CardDefaults.cardColors(containerColor = cardBg),
             shape = RoundedCornerShape(12.dp),
@@ -117,7 +157,6 @@ fun PocketLLMApp() {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Настройки голоса и фона
         Card(
             colors = CardDefaults.cardColors(containerColor = cardBg),
             shape = RoundedCornerShape(12.dp),
@@ -152,7 +191,7 @@ fun PocketLLMApp() {
                         onCheckedChange = {
                             bgListen = it
                             LLMManager.isListeningInBackground = it
-                            context.startForegroundService(Intent(context, AssistantService::class.java))
+                            safeStartAssistantService(context)
                         }
                     )
                 }
@@ -160,7 +199,9 @@ fun PocketLLMApp() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            try {
+                                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            } catch (_: Exception) {}
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -168,10 +209,12 @@ fun PocketLLMApp() {
                     }
                     OutlinedButton(
                         onClick = {
-                            val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                data = Uri.parse("package:${context.packageName}")
-                            }
-                            context.startActivity(intent)
+                            try {
+                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                }
+                                context.startActivity(intent)
+                            } catch (_: Exception) {}
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -183,7 +226,6 @@ fun PocketLLMApp() {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Лог диалога
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -205,10 +247,7 @@ fun PocketLLMApp() {
 
         Button(
             onClick = {
-                val intent = Intent(context, AssistantService::class.java).apply {
-                    action = AssistantService.ACTION_LISTEN_NOW
-                }
-                context.startForegroundService(intent)
+                safeStartAssistantService(context, AssistantService.ACTION_LISTEN_NOW)
             },
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C853)),
             modifier = Modifier
@@ -219,4 +258,3 @@ fun PocketLLMApp() {
         }
     }
 }
-
