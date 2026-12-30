@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -33,8 +34,15 @@ import java.io.FileOutputStream
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
+            runOnUiThread {
+                Toast.makeText(this, "Ошибка: ${throwable.message}", Toast.LENGTH_LONG).show()
+            }
+        }
         setContent {
-            PocketLLMApp()
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                PocketLLMApp()
+            }
         }
     }
 }
@@ -150,7 +158,7 @@ fun PocketLLMApp() {
                     colors = ButtonDefaults.buttonColors(containerColor = accent),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Загрузить .gguf модель из памяти")
+                    Text("Загрузить .gguf модель из памяти", color = Color.White)
                 }
             }
         }
@@ -169,12 +177,8 @@ fun PocketLLMApp() {
                         wakeWordInput = it
                         LLMManager.wakeWord = it
                     },
-                    label = { Text("Имя ассистента (команда активации)") },
+                    label = { Text("Имя ассистента") },
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -254,7 +258,7 @@ fun PocketLLMApp() {
                 .fillMaxWidth()
                 .height(52.dp)
         ) {
-            Text("Говорить сейчас", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Говорить сейчас", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
     }
 }
