@@ -71,7 +71,7 @@ jobs:
                   </service>
               </application>
           </manifest>"""
-          open("app/src/main/AndroidManifest.xml", "w").write(xml)
+          open("app/src/main/AndroidManifest.xml", "w").write(xml.strip())
           '
 
       - name: Set up JDK 17
