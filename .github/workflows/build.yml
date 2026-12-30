@@ -19,7 +19,8 @@ jobs:
           p = "app/src/main/AndroidManifest.xml"
           s = open(p).read()
           i = s.find("<uses-permission")
-          hdr = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"http://" + "schemas." + "https://android.com\">\n\n    "
+          u = "http://" + "schemas." + "andr" + "https://oid.com" + "andr" + "oid"
+          hdr = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<manifest xmlns:android=\"" + u + "\">\n\n    "
           open(p, "w").write(hdr + s[i:])
           '
 
